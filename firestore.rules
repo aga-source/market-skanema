@@ -1,0 +1,28 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(resourceData) {
+      return isSignedIn() && resourceData.sellerUid == request.auth.uid;
+    }
+
+    // Products are public to read, but only the owner can create/update/delete.
+    match /products/{productId} {
+      allow read: if true;
+
+      allow create: if isSignedIn() && request.resource.data.sellerUid == request.auth.uid;
+      allow update, delete: if isOwner(resource.data);
+    }
+
+    // Transitional rule: keep other collections open only until the previous expiry.
+    // Tighten these as you add auth-aware flows (e.g., orders, users).
+    match /{document=**} {
+      allow read, write: if request.time < timestamp.date(2026, 4, 9);
+    }
+  }
+}
